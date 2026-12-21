@@ -4,6 +4,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import org.junit.jupiter.api.Test;
 import org.slf4j.helpers.NOPLogger;
+import sk.adamko.velospawn.chat.DiscordRelay.Who;
 import sk.adamko.velospawn.config.PluginConfig.DiscordConfig;
 
 import java.util.ArrayList;
@@ -87,8 +88,8 @@ class DiscordRelayTest {
             sent.add(JsonParser.parseString(json).getAsJsonObject().get("content").getAsString());
             return sent.size() == 1 ? slow : CompletableFuture.completedFuture(new DiscordRelay.Response(204, 0));
         });
-        relay.join("Ann", S1);
-        relay.chat("Ann", S1, "first!");
+        relay.join(Who.of("Ann"), S1);
+        relay.chat(Who.of("Ann"), S1, "first!");
         assertEquals(List.of("➡️ Ann has joined!"), sent, "second waits for the first");
         slow.complete(new DiscordRelay.Response(204, 0));
         assertEquals(List.of("➡️ Ann has joined!", "first!"), sent);
@@ -101,7 +102,7 @@ class DiscordRelayTest {
             sent.add(json);
             return CompletableFuture.completedFuture(new DiscordRelay.Response(429, 0.05));
         });
-        relay.join("Ann", S1);
+        relay.join(Who.of("Ann"), S1);
         long deadline = System.currentTimeMillis() + 3000;
         while (sent.size() < 2 && System.currentTimeMillis() < deadline) {
             Thread.onSpinWait();
@@ -119,9 +120,37 @@ class DiscordRelayTest {
                     ? CompletableFuture.failedFuture(new java.io.IOException("down"))
                     : CompletableFuture.completedFuture(new DiscordRelay.Response(204, 0));
         });
-        relay.join("Ann", S1);
-        relay.leave("Ann", S1);
+        relay.join(Who.of("Ann"), S1);
+        relay.leave(Who.of("Ann"), S1);
         assertEquals(2, sent.size());
         assertTrue(sent.get(1).contains("has left"));
+    }
+
+    @Test
+    void readsTheTextureIdFromTheTexturesProperty() {
+        String json = "{\"timestamp\":1,\"profileName\":\"DEVje\",\"textures\":{\"SKIN\":{\"url\":"
+                + "\"http://textures.minecraft.net/texture/3B60A1F6D562F52AAEBBF1434F1DE147933A3AFFE0E764FA49EA057536623CD3\"}}}";
+        String prop = java.util.Base64.getEncoder().encodeToString(json.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        assertEquals("3b60a1f6d562f52aaebbf1434f1de147933a3affe0e764fa49ea057536623cd3", DiscordRelay.textureId(prop));
+        assertEquals("", DiscordRelay.textureId(""));
+        assertEquals("", DiscordRelay.textureId("not base64!"));
+        String noSkin = java.util.Base64.getEncoder().encodeToString("{\"textures\":{}}".getBytes());
+        assertEquals("", DiscordRelay.textureId(noSkin));
+    }
+
+    @Test
+    void avatarUsesTheSkinAndFallsBackToTheName() {
+        List<JsonObject> sent = new ArrayList<>();
+        DiscordConfig cfg = new DiscordConfig(CFG.webhook(), CFG.username(), "https://mc-heads.net/avatar/{skin}/128",
+                CFG.chat(), CFG.join(), CFG.switchServer(), CFG.leave(), CFG.botToken(), CFG.channelId(), CFG.toMinecraft(),
+                CFG.afk(), CFG.afkReturn(), CFG.death(), CFG.advancement(), CFG.worlds());
+        DiscordRelay relay = new DiscordRelay(() -> cfg, NOPLogger.NOP_LOGGER, (url, json) -> {
+            sent.add(JsonParser.parseString(json).getAsJsonObject());
+            return CompletableFuture.completedFuture(new DiscordRelay.Response(204, 0));
+        });
+        relay.join(new Who("Ann", "abc123"), S1);
+        relay.join(Who.of("Bob"), S1);
+        assertEquals("https://mc-heads.net/avatar/abc123/128", sent.get(0).get("avatar_url").getAsString());
+        assertEquals("https://mc-heads.net/avatar/Bob/128", sent.get(1).get("avatar_url").getAsString());
     }
 }

@@ -70,7 +70,10 @@ chat:
   exclude-servers: [limbo, waiting]
   # Optional Discord mirror via a webhook (Channel settings → Integrations → Webhooks).
   # Each message is posted as the player: the name and avatar below, then the text.
-  # Placeholders: {player} {server} {display} {short} {world} {location} {from} {from_display} {from_short} {message}.
+  # Placeholders: {player} {skin} {server} {display} {short} {world} {location} {from} {from_display} {from_short} {message}.
+  # {skin} is the texture ID of the skin the player has in-game (as SkinsRestorer sets it on the proxy),
+  # or their name when they have none. Use it for the avatar: on an offline-mode network {player} is
+  # looked up as a premium account, which shows Steve (or a stranger's skin) for most players.
   # {short} is the display name up to the first "·" ("Season 1 · 2023" → "Season 1").
   # {world} is the player's world (needs the companion jar on the seasons, see `worlds` below) and
   # {location} is "{short} - {world}", or just "{short}" while the world isn't known.
@@ -78,7 +81,7 @@ chat:
   discord:
     webhook: ""
     username: "[{location}] - {player}"
-    avatar: "https://mc-heads.net/avatar/{player}/128"
+    avatar: "https://mc-heads.net/avatar/{skin}/128"
     chat: "{message}"
     join: "➡️ {player} has joined {display}!"
     switch: "🔀 {player} moved to {display}"

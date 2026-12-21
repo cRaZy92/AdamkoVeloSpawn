@@ -42,11 +42,24 @@ public final class DiscordRelay {
         }
     }
 
+    /**
+     * Who an event is about: the player's name and their skin's texture ID ("" if the profile has none).
+     * On an offline-mode network the name says nothing about the skin (SkinsRestorer sets it), so the
+     * avatar is built from the texture ID the proxy holds for the player.
+     */
+    public record Who(String name, String skin) {
+        public static Who of(String name) {
+            return new Who(name, "");
+        }
+    }
+
     private static final Pattern PLACEHOLDER = Pattern.compile("\\{([a-z_]+)}");
     /** Inline markdown, plus [ ] so chat can't post masked links. */
     private static final Pattern MARKDOWN = Pattern.compile("([\\\\*_~`|\\[\\]])");
     /** Block markdown that only counts at the start of a line (headings, quotes, lists). */
     private static final Pattern LINE_START = Pattern.compile("(?m)^(\\s*)([#>-])");
+    /** The texture ID at the end of a skin URL such as http://textures.minecraft.net/texture/{id}. */
+    private static final Pattern TEXTURE_ID = Pattern.compile("/texture/([0-9a-fA-F]+)");
     private static final Pattern RETRY_AFTER = Pattern.compile("\"retry_after\"\\s*:\\s*([0-9.]+)");
 
     private final Supplier<DiscordConfig> config;
@@ -64,44 +77,46 @@ public final class DiscordRelay {
         this(config, logger, httpSender(http));
     }
 
-    public void chat(String player, Place at, String message) {
+    public void chat(Who player, Place at, String message) {
         Map<String, String> vars = vars(player, at, null);
         vars.put("message", message);
         post(config.get().chat(), vars);
     }
 
-    public void join(String player, Place at) {
+    public void join(Who player, Place at) {
         post(config.get().join(), vars(player, at, null));
     }
 
-    public void switchServer(String player, Place from, Place to) {
+    public void switchServer(Who player, Place from, Place to) {
         post(config.get().switchServer(), vars(player, to, from));
     }
 
-    public void leave(String player, Place at) {
+    public void leave(Who player, Place at) {
         post(config.get().leave(), vars(player, at, null));
     }
 
-    public void afk(String player, Place at, boolean afk) {
+    public void afk(Who player, Place at, boolean afk) {
         DiscordConfig cfg = config.get();
         post(afk ? cfg.afk() : cfg.afkReturn(), vars(player, at, null));
     }
 
-    public void death(String player, Place at, String message) {
+    public void death(Who player, Place at, String message) {
         Map<String, String> vars = vars(player, at, null);
         vars.put("message", message);
         post(config.get().death(), vars);
     }
 
-    public void advancement(String player, Place at, String advancement) {
+    public void advancement(Who player, Place at, String advancement) {
         Map<String, String> vars = vars(player, at, null);
         vars.put("advancement", advancement);
         post(config.get().advancement(), vars);
     }
 
-    private static Map<String, String> vars(String player, Place at, Place from) {
+    private static Map<String, String> vars(Who player, Place at, Place from) {
         Map<String, String> m = new java.util.HashMap<>();
-        m.put("player", player);
+        m.put("player", player.name());
+        // Falls back to the name, which avatar services look up as a premium account.
+        m.put("skin", player.skin().isBlank() ? player.name() : player.skin());
         m.put("server", at.server());
         m.put("display", at.display());
         m.put("short", shortName(at.display()));
@@ -179,6 +194,26 @@ public final class DiscordRelay {
         mentions.add("parse", new JsonArray()); // nobody can @everyone from Minecraft
         body.add("allowed_mentions", mentions);
         return body;
+    }
+
+    /**
+     * The skin's texture ID from a game profile's "textures" property (Base64 JSON with
+     * textures.SKIN.url), or "" when there is no skin or the value can't be read.
+     */
+    public static String textureId(String texturesProperty) {
+        if (texturesProperty == null || texturesProperty.isBlank()) {
+            return "";
+        }
+        try {
+            String json = new String(java.util.Base64.getDecoder().decode(texturesProperty.trim()),
+                    java.nio.charset.StandardCharsets.UTF_8);
+            JsonObject skin = com.google.gson.JsonParser.parseString(json).getAsJsonObject()
+                    .getAsJsonObject("textures").getAsJsonObject("SKIN");
+            Matcher m = TEXTURE_ID.matcher(skin.get("url").getAsString());
+            return m.find() ? m.group(1).toLowerCase(java.util.Locale.ROOT) : "";
+        } catch (RuntimeException e) {
+            return "";
+        }
     }
 
     static String fill(String template, Map<String, String> vars) {

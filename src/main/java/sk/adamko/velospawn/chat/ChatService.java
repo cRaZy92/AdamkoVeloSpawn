@@ -8,6 +8,7 @@ import com.velocitypowered.api.event.player.PlayerChatEvent;
 import com.velocitypowered.api.event.player.ServerConnectedEvent;
 import com.velocitypowered.api.proxy.Player;
 import com.velocitypowered.api.proxy.ProxyServer;
+import com.velocitypowered.api.util.GameProfile;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
@@ -127,7 +128,7 @@ public final class ChatService {
                 "message", event.getMessage());
         broadcastToOthers(line, server.get());
         logger.info("[chat] [{}] {}: {}", server.get(), player.getUsername(), event.getMessage());
-        discord.chat(player.getUsername(), place(player.getUniqueId(), server.get()), event.getMessage());
+        discord.chat(who(player), place(player.getUniqueId(), server.get()), event.getMessage());
     }
 
     @Subscribe
@@ -149,7 +150,7 @@ public final class ChatService {
                 Place from = Place.of(previous, display(previous));
                 broadcastToOthers(eventLine(config.get().chat().switchFormat(), player, Place.of(server, display(server)),
                         "from", tinted(previous, previous), "from_display", tinted(previous, display(previous))), server);
-                announceOnDiscord(id, server, at -> discord.switchServer(player.getUsername(), from, at));
+                announceOnDiscord(id, server, at -> discord.switchServer(who(player), from, at));
             }
             return;
         }
@@ -158,7 +159,7 @@ public final class ChatService {
                 "server", tinted(server, server), "tag", tinted(server, tag(server)),
                 "display", tinted(server, display(server)));
         broadcastToOthers(line, server);
-        announceOnDiscord(id, server, at -> discord.join(player.getUsername(), at));
+        announceOnDiscord(id, server, at -> discord.join(who(player), at));
     }
 
     /** Posts now, or (where the companion runs) once it has said which world the player is in. */
@@ -189,6 +190,21 @@ public final class ChatService {
         }
     }
 
+    /** The player's name and skin texture ID, read from the profile the proxy holds (SkinsRestorer updates it). */
+    static DiscordRelay.Who who(Player player) {
+        String skin = "";
+        List<GameProfile.Property> props = player.getGameProfileProperties();
+        if (props != null) {
+            for (GameProfile.Property p : props) {
+                if ("textures".equals(p.getName())) {
+                    skin = DiscordRelay.textureId(p.getValue());
+                    break;
+                }
+            }
+        }
+        return new DiscordRelay.Who(player.getUsername(), skin);
+    }
+
     private Place place(UUID id, String server) {
         WorldInfo w = worlds.get(id);
         String label = w != null && w.server().equals(server)
@@ -215,7 +231,7 @@ public final class ChatService {
                 "server", tinted(server, server), "tag", tinted(server, tag(server)),
                 "display", tinted(server, display(server)));
         broadcastToOthers(line, server);
-        discord.leave(player.getUsername(), at);
+        discord.leave(who(player), at);
     }
 
     // ------------------------------------------------------------------ season-server events
@@ -235,7 +251,7 @@ public final class ChatService {
             return;
         }
         UUID id = conn.getPlayer().getUniqueId();
-        String player = conn.getPlayer().getUsername(); // trust the connection, not the payload
+        DiscordRelay.Who player = who(conn.getPlayer()); // trust the connection, not the payload
         if (o.has("world") && o.get("world").isJsonPrimitive()) {
             String env = o.has("env") && o.get("env").isJsonPrimitive() ? o.get("env").getAsString() : null;
             worlds.put(id, new WorldInfo(server, o.get("world").getAsString(), env));

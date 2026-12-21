@@ -123,7 +123,8 @@ checks off), never by IP — behind a tunnel such as Pangolin every player arriv
   lines and in the chat prefix `[S3]` (`{tag}`: the server name in capitals), matching the Velocitab tab list.
   Without it the name takes the line's colour.
 - `chat.discord`: optional webhook mirror in the EssentialsX Discord style. Each post appears as the
-  player (`[Season 1 - Nether] - Steve`, with their head from mc-heads.net as the avatar): `➡️ Steve has joined Season 1 · 2023!`,
+  player (`[Season 1 - Nether] - Steve`, with their head from mc-heads.net as the avatar; `{skin}` is the texture ID of the
+  skin they have in-game, as SkinsRestorer sets it, so the head is right on an offline-mode network too): `➡️ Steve has joined Season 1 · 2023!`,
   `🔀 Steve moved to Season 2`, `⬅️ Steve has left!` and their chat messages. Trips through the waiting
   room don't count as moves. Every text is configurable, and `""` turns that event off. Markdown and masked links
   in chat are escaped, `@` mentions are disabled, and posts go out in order (a rate limit is retried once).
